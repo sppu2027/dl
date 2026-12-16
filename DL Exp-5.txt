@@ -1,0 +1,69 @@
+# =====================================================
+# 5. TRANSFER LEARNING (MobileNetV2, CIFAR-10)
+# =====================================================
+# 1. Import libraries
+import tensorflow as tf
+from tensorflow.keras import layers, models
+
+# 2. Load Fashion-MNIST dataset
+(x_train, y_train), (x_test, y_test) = tf.keras.datasets.fashion_mnist.load_data()
+
+x_train, y_train = x_train[:5000], y_train[:5000]
+x_test, y_test = x_test[:1000], y_test[:1000]
+
+# Convert NumPy arrays into TensorFlow tensors
+x_train = tf.convert_to_tensor(x_train[..., None])
+x_test = tf.convert_to_tensor(x_test[..., None])
+
+# Convert grayscale images to RGB
+x_train = tf.image.grayscale_to_rgb(x_train)
+x_test = tf.image.grayscale_to_rgb(x_test)
+
+# 3. Load pre-trained MobileNetV2
+base = tf.keras.applications.MobileNetV2(
+    input_shape=(96, 96, 3),
+    include_top=False,
+    weights='imagenet'
+)
+
+# 4. Freeze layers
+base.trainable = False
+
+# 5. Add custom classifier
+inputs = layers.Input(shape=(28, 28, 3))
+x = layers.Resizing(96, 96)(inputs)
+x = layers.Rescaling(1/127.5, offset=-1)(x)
+x = base(x, training=False)
+x = layers.GlobalAveragePooling2D()(x)
+x = layers.Dense(128, activation='relu')(x)
+x = layers.Dropout(0.2)(x)
+outputs = layers.Dense(10, activation='softmax')(x)
+
+model = models.Model(inputs, outputs)
+
+# 6. Compile and train
+model.compile(
+    optimizer='adam',
+    loss='sparse_categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+model.fit(x_train, y_train, epochs=5, validation_split=0.1)
+
+# 7. Fine-tuning
+base.trainable = True
+
+for layer in base.layers[:-20]:
+    layer.trainable = False
+
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(1e-5),
+    loss='sparse_categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+model.fit(x_train, y_train, epochs=3, validation_split=0.1)
+
+# 8. Evaluate
+loss, acc = model.evaluate(x_test, y_test)
+print("Test accuracy:", acc)
